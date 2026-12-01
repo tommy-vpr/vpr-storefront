@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import pg from 'pg';
+import {EventEmitter} from 'node:events';
 import ts from 'typescript';
 import {patchPayloadPostgres} from '../scripts/patch-payload-postgres.mjs';
 
@@ -130,4 +131,25 @@ test('real Postgres: startup returns its client, transactions coexist, idle clie
       assert.equal(adapter.pool.totalCount, 0, 'idle connections should close');
     } finally {await adapter.pool?.end();}
   }
+});
+test('diagnostics distinguish connecting from checked out and exclude reporting delay from heldMs',()=>{
+  const source=readFileSync(new URL('../lib/database-pool.ts',import.meta.url),'utf8');
+  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+  class FakePool extends EventEmitter {totalCount=0;idleCount=0;waitingCount=0;}
+  const pending=[],logs=[],exports={};let now=100;
+  class Clock extends Date {static now(){return now;}}
+  new Function('require','exports','process','console','queueMicrotask','Date',code)(
+    id=>id==='pg'?{Pool:FakePool}:id==='@vercel/functions'?{attachDatabasePool(){}}:require(id),
+    exports,{env:{VPR_POOL_DIAGNOSTICS:'true'}},{info:(_prefix,json)=>logs.push(JSON.parse(json))},fn=>pending.push(fn),Clock,
+  );
+  const flush=()=>{while(pending.length)pending.shift()();};
+  const pool=new exports.ManagedPool({application_name:'fixture'}),client={};
+  pool.totalCount=2;pool.emit('connect',client);pool.emit('acquire',client);flush();
+  const acquired=logs.find(x=>x.event==='acquire');assert.equal(acquired.checkedOut,1);assert.equal(acquired.connected,1);assert.equal(acquired.connecting,1);
+  now=125;pool.idleCount=1;pool.emit('release',null,client);
+  now=155508;flush();const released=logs.find(x=>x.event==='release');
+  assert.equal(released.heldMs,25,'delayed logging is not part of the actual checkout hold');
+  assert.equal(released.clientId,acquired.clientId);assert.equal(released.checkedOut,0);
+  pool.totalCount=1;pool.idleCount=0;pool.emit('remove',client);flush();
+  assert.equal(logs.at(-1).connected,0);assert.equal(logs.at(-1).connecting,1);
 });

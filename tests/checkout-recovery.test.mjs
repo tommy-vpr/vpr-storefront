@@ -22,7 +22,7 @@ function fixture(mode='success',token='customer-session'){
   if(mode==='decline')return Response.json({code:'PAYMENT_DECLINED'},{status:402});
   return Response.json({order:{id:'order-test',orderNumber:'SF-VPR-1',guestAccessToken:mode==='mail-fails'?'test-token':null,items:[],totalAmount:24}},{status:201});
  }});
- const action=load('../app/(site)/(shop)/checkout/actions.ts',{'@/lib/wholesale-checkout':load('../lib/wholesale-checkout.ts'),'next/headers':{headers:async()=>new Headers({host:'vpr.example.invalid'})},'@/lib/wms/session':{getSessionToken:async()=>token},'@/lib/wms/client':client,'@/lib/turnstile':{verifyTurnstile:async()=>({ok:true})},'@/lib/email':{sendOrderConfirmationEmail:async data=>{mails.push(data);throw Error('mail unavailable');}}},{process:{env:{WMS_STORE_ID:'vpr-id'}}});
+ const action=load('../app/(site)/(shop)/checkout/actions.ts',{'@/lib/storefront-limit':{storefrontLimit:async()=>null},'@/lib/wholesale-checkout':load('../lib/wholesale-checkout.ts'),'next/headers':{headers:async()=>new Headers({host:'vpr.example.invalid'})},'@/lib/wms/session':{getSessionToken:async()=>token},'@/lib/wms/client':client,'@/lib/turnstile':{verifyTurnstile:async()=>({ok:true})},'@/lib/email':{sendOrderConfirmationEmail:async data=>{mails.push(data);throw Error('mail unavailable');}}},{process:{env:{WMS_STORE_ID:'vpr-id'}}});
  return{action,requests,mails};
 }
 test('invited wholesale checkout uses account email, stable attempt key and explicit free international shipping',async()=>{
