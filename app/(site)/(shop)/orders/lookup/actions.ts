@@ -13,6 +13,7 @@
  */
 
 import { getClient } from "@/lib/wms/session";
+import { storefrontLimit } from "@/lib/storefront-limit";
 import { WmsError } from "@/lib/wms/client";
 import type { OrderStatus } from "@/lib/wms/types";
 
@@ -33,6 +34,9 @@ export async function lookupOrderAction(
   if (!trimmedNumber || !trimmedEmail) {
     return { ok: false, message: "Enter both your order number and email." };
   }
+
+  const limited = await storefrontLimit('order-lookup');
+  if (limited) return {ok: false, message: limited};
 
   try {
     const { order } = await getClient().lookupOrder({

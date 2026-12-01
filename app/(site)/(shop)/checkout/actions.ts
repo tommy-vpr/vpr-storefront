@@ -19,6 +19,7 @@ import { getSessionToken } from "@/lib/wms/session";
 import { wmsClient, WmsError } from "@/lib/wms/client";
 import { sendOrderConfirmationEmail } from "@/lib/email";
 import { verifyTurnstile } from "@/lib/turnstile";
+import { storefrontLimit } from "@/lib/storefront-limit";
 import type { OpaqueData, ShippingAddress } from "@/lib/wms/types";
 
 export interface CheckoutInput {
@@ -64,6 +65,9 @@ export async function placeOrderAction(
   if (!input.items?.length) {
     return { ok: false, code: "invalid", message: "Your cart is empty." };
   }
+
+  const limited = await storefrontLimit('checkout');
+  if (limited) return {ok: false, code: 'unavailable', message: limited};
 
   // Bot check BEFORE the gateway. Ordering matters: everything past this point
   // costs a real Authorize.net call, and card-testing is precisely the traffic

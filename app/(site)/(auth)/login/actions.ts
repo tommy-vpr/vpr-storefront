@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { getClient, setSessionToken } from "@/lib/wms/session";
 import { WmsError } from "@/lib/wms/client";
+import { storefrontLimit } from "@/lib/storefront-limit";
 
 export interface LoginState {
   error: string | null;
@@ -19,6 +20,9 @@ export async function loginAction(
   if (!email || !password) {
     return { error: "Email and password are required." };
   }
+
+  const limited = await storefrontLimit('login', email);
+  if (limited) return {error: limited};
 
   let token: string;
   try {

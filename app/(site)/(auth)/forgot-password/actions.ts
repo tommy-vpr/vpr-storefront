@@ -1,6 +1,7 @@
 "use server";
 
 import { getClient } from "@/lib/wms/session";
+import { storefrontLimit } from "@/lib/storefront-limit";
 
 export interface ForgotPasswordState {
   error: string | null;
@@ -16,6 +17,9 @@ export async function forgotPasswordAction(
   if (!email) {
     return { error: "Email is required.", sent: false };
   }
+
+  const limited = await storefrontLimit('password-reset', email);
+  if (limited) return {error: limited, sent: false};
 
   try {
     // WMS always returns success to prevent email enumeration.
